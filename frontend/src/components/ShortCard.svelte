@@ -16,15 +16,15 @@
 </script>
 
 <article class="short" data-testid="short-card">
-  <a href={url} tabindex="-1" aria-hidden="true"
-    ><Thumbnail
+  <a href={url} tabindex="-1" aria-hidden="true">
+    <Thumbnail
       src={video.thumbnailUrl}
       versions={video.thumbnails}
       sizes={imageSizes.short}
       shape="portrait"
       {priority}
-    /></a
-  >
+    />
+  </a>
   <h3 class="title"><a href={url} title={video.title}>{video.title}</a></h3>
   <p class="meta">{tp('count.views', video.views, formatCompact(video.views, i18n.lang))}</p>
   {#if isVisitorState(video.youTubeState)}

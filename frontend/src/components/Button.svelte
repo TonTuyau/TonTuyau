@@ -33,8 +33,10 @@
     {href}
     download={download ? '' : undefined}
     target={external ? '_blank' : undefined}
-    rel={external ? 'noreferrer noopener' : undefined}>{@render children()}</a
+    rel={external ? 'noreferrer noopener' : undefined}
   >
+    {@render children()}
+  </a>
 {:else}
   <button {type} class="button {variant}" {onclick} {disabled}>{@render children()}</button>
 {/if}

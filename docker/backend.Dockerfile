@@ -24,16 +24,17 @@ RUN dotnet publish src/TonTuyau.Api/TonTuyau.Api.csproj \
 # yt-dlp and Deno (1.5: TonTuyau reads YouTube with yt-dlp, which runs YouTube's JavaScript with Deno), and ffmpeg
 # (2.0: yt-dlp merges a download's video and audio with it), pinned: each version with the SHA-256 its GitHub release
 # publishes, checked before use. YouTube changes often and yt-dlp follows: a new yt-dlp is a new TonTuyau release.
-# ffmpeg is a static build of a released FFmpeg (BtbN's, LGPL: TonTuyau only copies streams, never encodes), from a
-# month-end build, kept about two years (the daily ones go after two weeks): the monthly rebuild finds it again.
+# ffmpeg is a static build of a released FFmpeg (FFmpeg-Builds', formerly BtbN's; LGPL: TonTuyau only copies streams,
+# never encodes), from a month-end build, kept about two years (the daily ones go after two weeks): the monthly rebuild
+# finds it again.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS tools
-ARG YTDLP_VERSION=2026.08.19
-ARG YTDLP_SHA256=58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a
-ARG DENO_VERSION=2.9.7
-ARG DENO_SHA256=c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490
-ARG FFMPEG_BUILD=autobuild-2026-09-30-13-08
-ARG FFMPEG_NAME=ffmpeg-n9.0.2-17-g2a571b6068-linux64-lgpl-9.0
-ARG FFMPEG_SHA256=2d41cbea0ca1a15029b638330740f78d6f5aeb062355bf425433fc938705350a
+ARG YTDLP_VERSION=2026.11.23
+ARG YTDLP_SHA256=249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d
+ARG DENO_VERSION=2.9.8
+ARG DENO_SHA256=e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609
+ARG FFMPEG_BUILD=autobuild-2026-11-30-12-45
+ARG FFMPEG_NAME=ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1
+ARG FFMPEG_SHA256=bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends unzip xz-utils \
  && rm -rf /var/lib/apt/lists/*
@@ -47,7 +48,7 @@ RUN curl --fail --silent --show-error --location --output yt-dlp \
  && unzip -q deno.zip deno \
  && rm deno.zip \
  && curl --fail --silent --show-error --location --output ffmpeg.tar.xz \
-      "https://github.com/BtbN/FFmpeg-Builds/releases/download/${FFMPEG_BUILD}/${FFMPEG_NAME}.tar.xz" \
+      "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${FFMPEG_BUILD}/${FFMPEG_NAME}.tar.xz" \
  && echo "${FFMPEG_SHA256}  ffmpeg.tar.xz" | sha256sum --check - \
  && tar --extract --xz --file ffmpeg.tar.xz --strip-components 2 \
       "${FFMPEG_NAME}/bin/ffmpeg" "${FFMPEG_NAME}/bin/ffprobe" \

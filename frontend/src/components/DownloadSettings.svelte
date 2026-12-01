@@ -86,19 +86,19 @@
         <small id="{uid}-format-invalid" class="invalid" role="alert">{t('youTube.downloads.format.invalid')}</small>
       {/if}
     </label>
-    <label class="tab"
-      ><input type="checkbox" bind:checked={retryWithoutCookie} />{t('youTube.downloads.retryWithoutCookie')}</label
-    >
+    <label class="tab">
+      <input type="checkbox" bind:checked={retryWithoutCookie} />{t('youTube.downloads.retryWithoutCookie')}
+    </label>
     <fieldset>
       <legend>{t('youTube.downloads.tabs')}</legend>
       {#each channelTabs as tab (tab)}
-        <label class="tab"
-          ><input
+        <label class="tab">
+          <input
             type="checkbox"
             checked={tabs[tab]}
             onchange={(event) => (tabs = { ...tabs, [tab]: event.currentTarget.checked })}
-          />{t(`tabs.${tab}`)}</label
-        >
+          />{t(`tabs.${tab}`)}
+        </label>
       {/each}
     </fieldset>
     {#if noTab}

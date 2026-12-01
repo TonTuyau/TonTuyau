@@ -47,9 +47,9 @@
     <div class="placeholder" data-testid="thumbnail-placeholder"><Icon name="movie" /></div>
   {/if}
   {#if durationSeconds !== undefined}
-    <span class="duration"
-      ><span class="visually-hidden">{t('card.duration')}</span>{formatDuration(durationSeconds)}</span
-    >
+    <span class="duration">
+      <span class="visually-hidden">{t('card.duration')}</span>{formatDuration(durationSeconds)}
+    </span>
   {/if}
 </div>
 

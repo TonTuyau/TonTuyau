@@ -67,9 +67,9 @@
       <ul>
         {#each matches as channel (channel.id)}
           <li>
-            <a href={hrefFor(channel.id)}
-              ><Avatar src={channel.thumbnailUrl} versions={channel.thumbnails} size="xs" />{channel.name}</a
-            >
+            <a href={hrefFor(channel.id)}>
+              <Avatar src={channel.thumbnailUrl} versions={channel.thumbnails} size="xs" />{channel.name}
+            </a>
           </li>
         {/each}
       </ul>
