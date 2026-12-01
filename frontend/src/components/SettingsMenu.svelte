@@ -178,9 +178,9 @@
 
 {#snippet radio(checked: boolean, label: string, onclick: () => void, lang?: string)}
   <button type="button" role="menuitemradio" aria-checked={checked} class="item" tabindex="-1" {lang} {onclick}>
-    <span class="check"
-      >{#if checked}<Icon name="check" />{/if}</span
-    >
+    <span class="check">
+      {#if checked}<Icon name="check" />{/if}
+    </span>
     <span>{label}</span>
   </button>
 {/snippet}

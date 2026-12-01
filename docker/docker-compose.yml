@@ -13,7 +13,7 @@ name: tontuyau
 services:
   # The Reservoir: TonTuyau's Elasticsearch (named tontuyau-es before 1.5; its data volume keeps its name).
   tontuyau-reservoir:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.4
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
     container_name: tontuyau-reservoir
     restart: unless-stopped
     environment:

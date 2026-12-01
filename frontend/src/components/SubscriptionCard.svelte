@@ -106,13 +106,13 @@
   <fieldset disabled={pending}>
     <legend>{t('tabs.legend')}</legend>
     {#each channelTabs as tab (tab)}
-      <label
-        ><input
+      <label>
+        <input
           type="checkbox"
           checked={tabs[tab]}
           onchange={(event) => (tabs = { ...tabs, [tab]: event.currentTarget.checked })}
-        />{t(`tabs.${tab}`)}</label
-      >
+        />{t(`tabs.${tab}`)}
+      </label>
     {/each}
   </fieldset>
   {#if none}

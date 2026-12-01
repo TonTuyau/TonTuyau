@@ -30,7 +30,7 @@ jobs:
     outputs:
       backend: ${{ steps.scope.outputs.backend }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # The pull request's merge commit and its first parent, the base branch: what the pull request changes.
           fetch-depth: 2

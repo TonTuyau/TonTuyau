@@ -313,9 +313,9 @@
       </div>
       <div class="links">
         <Button href={href.channel(card.id)}>{t('channelAdmin.openHere')}</Button>
-        <Button href={`https://www.youtube.com/channel/${encodeURIComponent(card.id)}`} external
-          >{t('channelAdmin.openYouTube')}</Button
-        >
+        <Button href={`https://www.youtube.com/channel/${encodeURIComponent(card.id)}`} external>
+          {t('channelAdmin.openYouTube')}
+        </Button>
       </div>
     </header>
 
@@ -526,9 +526,9 @@
                   {/if}
                   <td>
                     {#snippet shown()}
-                      <span class="thumb"
-                        ><Thumbnail src={video.thumbnailUrl} versions={video.thumbnails} sizes="96px" /></span
-                      >
+                      <span class="thumb">
+                        <Thumbnail src={video.thumbnailUrl} versions={video.thumbnails} sizes="96px" />
+                      </span>
                       <span class="title">
                         <b>{video.title}</b>
                         <code>{video.id}</code>

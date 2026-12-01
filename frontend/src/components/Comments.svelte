@@ -48,9 +48,9 @@
       <p class="meta">
         <span class="author" class:uploader={item.byUploader}>{item.author}</span>
         {#if item.published}
-          <time datetime={item.published} title={formatDate(item.published, i18n.lang)}
-            >{formatAge(item.published, i18n.lang)}</time
-          >
+          <time datetime={item.published} title={formatDate(item.published, i18n.lang)}>
+            {formatAge(item.published, i18n.lang)}
+          </time>
         {/if}
       </p>
       <div class="text" class:folded={item.text.length > FOLD_AFTER && !unfolded[item.id]}>

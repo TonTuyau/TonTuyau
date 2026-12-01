@@ -15,8 +15,10 @@
       class="chip"
       href={hrefFor(option.value)}
       aria-current={option.value === selected ? 'true' : undefined}
-      data-keep-scroll>{option.label}</a
+      data-keep-scroll
     >
+      {option.label}
+    </a>
   {/each}
 </nav>
 

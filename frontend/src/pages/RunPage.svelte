@@ -263,8 +263,10 @@
           <a
             href={run.task === 'refreshVideo' || run.task === 'downloadVideo'
               ? href.watch(run.target)
-              : href.channel(run.target)}><code>{run.target}</code></a
+              : href.channel(run.target)}
           >
+            <code>{run.target}</code>
+          </a>
         </p>
       {/if}
       <dl class="counts">
