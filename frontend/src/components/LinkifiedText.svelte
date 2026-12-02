@@ -35,14 +35,18 @@
       class="link"
       href={segment.href}
       target="_blank"
-      rel="noopener noreferrer">{segment.text}</a
-    >{:else if segment.kind === 'time' && timecodes}<a
+      rel="noopener noreferrer"
+    >
+      {segment.text}
+    </a>{:else if segment.kind === 'time' && timecodes}<a
       class="link"
       href={timecodes.href(segment.seconds)}
       title={t('watch.playFrom', { time: segment.text })}
       data-seconds={segment.seconds}
-      onclick={(event) => seek(event, segment.seconds)}>{segment.text}</a
-    >{:else}{segment.text}{/if}{/each}
+      onclick={(event) => seek(event, segment.seconds)}
+    >
+      {segment.text}
+    </a>{:else}{segment.text}{/if}{/each}
 
 <style>
   .link {

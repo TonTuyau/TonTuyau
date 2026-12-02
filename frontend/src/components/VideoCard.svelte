@@ -36,18 +36,17 @@
   </a>
   <div class="details">
     {#if variant === 'grid'}
-      <a class="avatar" href={channelUrl} tabindex="-1" aria-hidden="true"
-        ><Avatar src={video.channel.thumbnailUrl} versions={video.channel.thumbnails} /></a
-      >
+      <a class="avatar" href={channelUrl} tabindex="-1" aria-hidden="true">
+        <Avatar src={video.channel.thumbnailUrl} versions={video.channel.thumbnails} />
+      </a>
     {/if}
     <div class="text">
       <h3 class="title"><a href={watchUrl} title={video.title}>{video.title}</a></h3>
       {#if variant === 'row'}
         <p class="meta">{views} • <time datetime={video.published}>{age}</time></p>
-        <a class="channel row-channel" href={channelUrl}
-          ><Avatar src={video.channel.thumbnailUrl} versions={video.channel.thumbnails} size="xs" />{video.channel
-            .name}</a
-        >
+        <a class="channel row-channel" href={channelUrl}>
+          <Avatar src={video.channel.thumbnailUrl} versions={video.channel.thumbnails} size="xs" />{video.channel.name}
+        </a>
       {:else}
         <a class="channel" href={channelUrl}>{video.channel.name}</a>
         <p class="meta">{views} • <time datetime={video.published}>{age}</time></p>

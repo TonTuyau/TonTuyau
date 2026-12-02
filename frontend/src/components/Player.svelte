@@ -33,7 +33,6 @@
     onunavailable,
     start = null,
     ontime,
-    // eslint-disable-next-line no-useless-assignment -- a bindable prop, written by the $effect below
     ratio = $bindable(),
   }: {
     video: VideoDetail
@@ -236,9 +235,9 @@
           {mode === 'failed' ? t('watch.playbackFailed') : t('watch.unsupported', { codec: codecs })}
         </p>
         <p class="hint">{t('watch.unsupportedHint')}</p>
-        <Button href={video.downloadUrl} download variant="primary"
-          ><Icon name="download" />{t('watch.download')}</Button
-        >
+        <Button href={video.downloadUrl} download variant="primary">
+          <Icon name="download" />{t('watch.download')}
+        </Button>
       {/if}
     </div>
   {/if}

@@ -131,13 +131,9 @@
           <Avatar src={video.channel.thumbnailUrl} versions={video.channel.thumbnails} />
           <span class="channel-text">
             <span class="channel-name">{video.channel.name}</span>
-            <span class="subscribers"
-              >{tp(
-                'count.subscribers',
-                video.channel.subscribers,
-                formatCompact(video.channel.subscribers, lang),
-              )}</span
-            >
+            <span class="subscribers">
+              {tp('count.subscribers', video.channel.subscribers, formatCompact(video.channel.subscribers, lang))}
+            </span>
           </span>
         </a>
         <div class="actions">

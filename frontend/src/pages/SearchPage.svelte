@@ -105,8 +105,9 @@
         class="option"
         href={link(key, value)}
         aria-current={router.query.get(key) === value || (key === 'sort' && value === query.sort) ? 'true' : undefined}
-        >{label}</a
       >
+        {label}
+      </a>
     {/if}
   </li>
 {/snippet}
@@ -134,9 +135,9 @@
       <ul class="active" aria-label={t('results.activeFilters')}>
         {#each active as chip (chip.key)}
           <li>
-            <a class="chip" href={link(chip.key, null)} aria-label={t('results.removeFilter', { name: chip.label })}
-              >{chip.label}<Icon name="close" /></a
-            >
+            <a class="chip" href={link(chip.key, null)} aria-label={t('results.removeFilter', { name: chip.label })}>
+              {chip.label}<Icon name="close" />
+            </a>
           </li>
         {/each}
         <li><a class="clear" href={`/results${mergeQuery('', { q: query.q })}`}>{t('results.clearFilters')}</a></li>

@@ -10,7 +10,7 @@ namespace TonTuyau.IntegrationTests.Support;
 /// </summary>
 public static class ElasticsearchContainer
 {
-    public const string Image = "docker.elastic.co/elasticsearch/elasticsearch:9.5.4";
+    public const string Image = "docker.elastic.co/elasticsearch/elasticsearch:9.5.7";
     public const string Password = "integration-es-password";
     public const long MinFreeMemoryMb = 2048;
 

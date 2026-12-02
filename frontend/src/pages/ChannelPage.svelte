@@ -126,9 +126,9 @@
       <div class="tabbar">
         <nav class="tabs" aria-label={t('channel.tabs')}>
           {#each tabs as name (name)}
-            <a class="tab" href={href.channel(channel.id, name)} aria-current={name === active ? 'page' : undefined}
-              >{t(tabKeys[name].label)}</a
-            >
+            <a class="tab" href={href.channel(channel.id, name)} aria-current={name === active ? 'page' : undefined}>
+              {t(tabKeys[name].label)}
+            </a>
           {/each}
         </nav>
         <form class="search" role="search" onsubmit={search}>
