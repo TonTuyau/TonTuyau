@@ -144,12 +144,60 @@ Feature: Purging a channel's videos, refreshing them, and downloading them again
       | /api/admin/tasks/purgeVideos/runs?target=nope                                         |
       | /api/admin/tasks/purgeVideos/runs?target=UCalpha_________________&videos=nope         |
       | /api/admin/tasks/purgeVideos/runs?target=UCalpha_________________&videos=,            |
+      | /api/admin/tasks/purgeVideos/runs?target=UCalpha_________________&videos=             |
+      | /api/admin/tasks/purgeVideos/runs?target=UCalpha_________________&videos=alpha-01___&filesOnly= |
+      | /api/admin/tasks/youTubeFullSync/runs?target=                                         |
       | /api/admin/tasks/refreshChannel/runs?target=UCalpha_________________&videos=alpha-01___ |
       | /api/admin/tasks/refreshVideos/runs?target=UCalpha_________________                   |
       | /api/admin/tasks/redownloadVideos/runs?target=UCalpha_________________                |
       | /api/admin/tasks/redownloadVideos/runs?videos=alpha-01___                             |
       | /api/admin/tasks/refreshVideos/runs?target=UCalpha_________________&videos=alpha-01___&format=best |
       | /api/admin/tasks/refreshVideos/runs?target=UCalpha_________________&videos=alpha-01___&filesOnly=true |
+
+  Scenario: Unblocking videos without saying which is a 400, not all of them (2.3.1)
+    When I ask "purgeVideos" for the videos "alpha-01" of the channel "alpha" with "filesOnly=true" with my session
+    Then the latest run ends succeeded within 30 seconds
+    When I send DELETE "/api/admin/channels/UCalpha_________________/blocked-videos?videos=" with my session
+    Then the response status is 400
+    When I send GET "/api/admin/channels/UCalpha_________________/blocked-videos" with my session
+    Then "" has 1 item
+
+  Scenario: Nothing is purged nor downloaded while the media share isn't mounted (2.3.1)
+    When the media share goes away
+    And I purge the channel "alpha" with my session
+    Then the response status is 409
+    And "detail" mentions "is its share mounted?"
+    When I download "alpha-04___" with my session
+    Then the response status is 409
+    And TonTuyau has the video "alpha-01"
+    And TonTuyau has the video "alpha-02"
+    And the media folder is empty
+
+  Scenario: The media share going away in the middle of a run fails it, and nothing is written under it (2.3.1)
+    Given YouTube has the videos "alpha-05, alpha-04"
+    And YouTube says of the video "alpha-04": "ERROR: [youtube] alpha-04___: Sign in to confirm you’re not a bot"
+    And YouTube lists "alpha-05, alpha-04, alpha-02" on the videos tab of the channel "alpha"
+    When I start the YouTube sync with my session
+    Then the latest run is onHold within 60 seconds
+    When YouTube no longer refuses the video "alpha-04"
+    And the media share goes away
+    And I resume the latest run with my session
+    Then the latest run ends failed within 30 seconds
+    And the media folder is empty
+    And TonTuyau doesn't have the video "alpha-04"
+    When the media share comes back
+    And I start the YouTube sync with my session
+    Then the latest run ends succeeded within 60 seconds
+    And the media folder has the file of the video "alpha-04" with 4096 bytes
+
+  Scenario: Downloaded again while YouTube says it's another channel's, the new file stays, the old one goes (2.3.1)
+    Given YouTube has the video "alpha-01" on the channel "beta"
+    When I ask "redownloadVideos" for the videos "alpha-01" of the channel "alpha" with my session
+    Then the latest run ends succeeded within 30 seconds
+    And the media folder has the file "UCbeta__________________/alpha-01___.mkv"
+    When I ask "redownloadVideos" for the videos "alpha-01" of the channel "alpha" with my session
+    Then the latest run ends succeeded within 30 seconds
+    And the media folder has the file "UCbeta__________________/alpha-01___.mkv"
 
   Scenario: The videos picked are refreshed on YouTube
     Given YouTube has the video "alpha-01": the title "Renommée", 7 views

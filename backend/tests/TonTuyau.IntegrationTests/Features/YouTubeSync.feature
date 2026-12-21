@@ -228,6 +228,44 @@ Feature: The YouTube syncs
     Then the latest run ends succeeded within 60 seconds
     And the media folder has the file of the video "alpha-08" with 4096 bytes
 
+  Scenario: Syncs canceled in the middle of a channel's videos: the next one downloads the rest (2.3.1)
+    Given YouTube has the videos "alpha-06, alpha-05, alpha-04, alpha-03"
+    And YouTube says of the video "alpha-05": "ERROR: [youtube] alpha-05___: Sign in to confirm you’re not a bot"
+    And YouTube lists "alpha-06, alpha-05, alpha-04, alpha-03, alpha-02" on the videos tab of the channel "alpha"
+    When I start the YouTube sync with my session
+    Then the latest run is onHold within 60 seconds
+    And the media folder has the file of the video "alpha-06" with 4096 bytes
+    When I cancel the latest run with my session
+    And YouTube no longer refuses the video "alpha-05"
+    Given YouTube says of the video "alpha-04": "ERROR: [youtube] alpha-04___: Sign in to confirm you’re not a bot"
+    When I start the YouTube sync with my session
+    Then the latest run is onHold within 60 seconds
+    And the media folder has the file of the video "alpha-05" with 4096 bytes
+    When I cancel the latest run with my session
+    And YouTube no longer refuses the video "alpha-04"
+    And I start the YouTube sync with my session
+    Then the latest run ends succeeded within 60 seconds
+    And the media folder has the file of the video "alpha-04" with 4096 bytes
+    And the media folder has the file of the video "alpha-03" with 4096 bytes
+
+  Scenario: A video that fails is tried by three syncs, even once a newer one is in the library (2.3.1)
+    Given YouTube has the videos "alpha-05"
+    And YouTube says of the video "alpha-04": "ERROR: [youtube] alpha-04___: Requested format is not available"
+    And YouTube lists "alpha-05, alpha-04, alpha-02" on the videos tab of the channel "alpha"
+    When I start the YouTube sync with my session
+    Then the latest run ends succeeded within 60 seconds
+    And the media folder has the file of the video "alpha-05" with 4096 bytes
+    When I start the YouTube sync with my session
+    Then the latest run ends succeeded within 60 seconds
+    When I start the YouTube sync with my session
+    Then the latest run ends succeeded within 60 seconds
+    And the latest run's notes mention "Failed 3 times: the syncs leave it now."
+    When I start the YouTube sync with my session
+    Then the latest run ends succeeded within 60 seconds
+    When I request the failed downloads of the channel "alpha" with my session
+    Then "[0].tries" is "3"
+    And "[0].skipped" is "true"
+
   Scenario: On the command line, the sync is a run like the others
     Given YouTube has the videos "alpha-04"
     And YouTube lists "alpha-04, alpha-02" on the videos tab of the channel "alpha"

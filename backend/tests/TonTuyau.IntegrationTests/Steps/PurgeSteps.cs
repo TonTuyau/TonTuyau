@@ -49,6 +49,30 @@ public sealed class PurgeSteps(ScenarioState state, AuthSteps auth)
         Assert.False(File.Exists(file), $"{file} is still there");
     }
 
+    /// <summary>A file of the media folder by its path, whatever channel the video is the library's.</summary>
+    [Then("the media folder has the file {string}")]
+    public void HasFile(string path) =>
+        Assert.True(File.Exists(Path.Combine(MediaRoot, path)), $"no {path} in {MediaRoot}");
+
+    /// <summary>The share unmounted (2.3.1): its mount point is still there, empty; its files are safe elsewhere.</summary>
+    [Given("the media share goes away")]
+    [When("the media share goes away")]
+    public void ShareGoesAway()
+    {
+        Directory.Move(MediaRoot, MediaRoot + "-away");
+        Directory.CreateDirectory(MediaRoot);
+    }
+
+    [When("the media share comes back")]
+    public void ShareComesBack()
+    {
+        Directory.Delete(MediaRoot, recursive: true);
+        Directory.Move(MediaRoot + "-away", MediaRoot);
+    }
+
+    [Then("the media folder is empty")]
+    public void NothingWritten() => Assert.Empty(Directory.EnumerateFileSystemEntries(MediaRoot));
+
     [Then("the index doesn't have the video {string}")]
     public async Task NotIndexed(string name) =>
         Assert.Null(await state.Backend.Services

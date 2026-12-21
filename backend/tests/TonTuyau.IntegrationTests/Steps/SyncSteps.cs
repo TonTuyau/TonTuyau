@@ -322,6 +322,16 @@ public sealed class SyncSteps(ScenarioState state) : IAsyncDisposable
     {
         await RunAsync(() => Sync.ImportAsync(SyncTrigger.Cli, null, NoSyncProgress.Instance, CancellationToken.None));
         Assert.True(_run!.Outcome == SyncOutcome.Succeeded, $"The first import failed: {_run.Error}");
+
+        // The share the library's files are on, unless the scenario made its own: without it, nothing is downloaded
+        // nor purged (2.3.1).
+        if (!Directory.Exists(MediaRoot))
+        {
+            foreach (FakeVideo video in Fake.Videos)
+            {
+                WriteMediaFile(video);
+            }
+        }
     }
 
     [Given("another import has run")]

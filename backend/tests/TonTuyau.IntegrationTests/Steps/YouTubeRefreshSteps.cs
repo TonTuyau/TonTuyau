@@ -27,6 +27,15 @@ public sealed class YouTubeRefreshSteps(YouTubeSteps youTube, AuthSteps auth)
         }
     }
 
+    /// <summary>YouTube says the video is another channel's than the library does (2.3.1).</summary>
+    [Given("YouTube has the video {string} on the channel {string}")]
+    public Task VideoElsewhere(string name, string channel)
+    {
+        Dictionary<string, object> answer = VideoAnswer(name, $"Video {name}", 10);
+        answer["channel_id"] = FakeTubeArchivist.ChannelId(channel);
+        return WriteAsync(name, answer);
+    }
+
     [When("YouTube no longer refuses the video {string}")]
     public void NoLongerRefuses(string name) =>
         File.Delete(Path.Combine(youTube.Answers, FakeTubeArchivist.VideoId(name) + ".err"));

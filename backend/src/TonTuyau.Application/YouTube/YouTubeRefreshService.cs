@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
@@ -483,6 +482,10 @@ public sealed partial class YouTubeRefreshService(
                 : $"{skipped.Count} gone videos skipped for the refresh: they aren't read any more.");
         }
 
+        // What a sync knew before a hold may have changed meanwhile (a purge run in between): read again, and the
+        // channel it was in the middle of isn't marked synced, so the next sync lists it again.
+        _libraryRun = null;
+        _listedChannel = null;
         Watch(run.Id, holding);
         progress.Started(run.Id);
         try
@@ -662,6 +665,7 @@ public sealed partial class YouTubeRefreshService(
             await AfterPurgeAsync(freed, context).ConfigureAwait(false);
         }
 
+        await MarkListedChannelAsync(ct).ConfigureAwait(false);
         return true;
     }
 
@@ -761,6 +765,21 @@ public sealed partial class YouTubeRefreshService(
     /// <exception cref="SyncRefusedException">Why it can't run.</exception>
     public async Task CheckAsync(SyncMode mode, string target, CancellationToken cancellationToken)
     {
+        // The modes that write to the videos folder, or delete from it (2.3.1): not while it isn't there.
+        if (mode is SyncMode.DownloadVideo
+                or SyncMode.YouTubeSync
+                or SyncMode.YouTubeFullSync
+                or SyncMode.RetryDownloads
+                or SyncMode.PurgeVideos
+                or SyncMode.RedownloadVideos)
+        {
+            string? away = await WhyMediaAwayAsync(cancellationToken).ConfigureAwait(false);
+            if (away is not null)
+            {
+                throw new SyncRefusedException(away);
+            }
+        }
+
         if (mode is SyncMode.PurgeVideos or SyncMode.RefreshVideos or SyncMode.RedownloadVideos)
         {
             // Downloading again (2.3.0): under the disk space threshold, set to wait, it doesn't start.
@@ -1192,6 +1211,7 @@ public sealed partial class YouTubeRefreshService(
     private async Task<string?> DownloadVideoAsync(string videoId, YouTubeSettings read, RunContext context)
     {
         CancellationToken ct = context.CancellationToken;
+        await RequireMediaAsync(ct).ConfigureAwait(false);
         string folder = media.NewDownloadFolder(videoId);
         // "Try again" with a format (2.2), "Download everything" with its settings (2.3.0): the run's, this once.
         string format = context.Run.DownloadFormat ?? read.DownloadFormat;
@@ -1516,12 +1536,12 @@ public sealed partial class YouTubeRefreshService(
         ex is SearchStoreException
             or OperationCanceledException
             or IOException
-            or DbException
             or ValidationException
             or YouTubeDownloadException
             or ChannelNotAddedException
         // A cancel a library wraps (2.3.0: the Elasticsearch client's) is a cancel too.
-        || ex.InnerException is DbException or OperationCanceledException;
+        || ex.InnerException is OperationCanceledException
+        || DatabaseErrors.IsOne(ex);
 
     /// <summary>A progress line (<see cref="ProgressLines"/>): in the backend's log and the run's log.</summary>
     [LoggerMessage(Level = LogLevel.Information, Message = "Downloading {VideoId} (format {Format}).")]

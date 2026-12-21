@@ -40,6 +40,41 @@ public sealed partial class YouTubeRefreshService
     }
 
     /// <summary>
+    /// Why nothing can be written to the videos folder nor deleted from it now (2.3.1): it isn't there, or it's empty,
+    /// while the library has files in it, so the share isn't mounted. A purge would delete the videos and leave their
+    /// files, a download would go to the disk under the mount point.
+    /// </summary>
+    /// <returns>Null when it's there, and while the library has no file: a new install's first download makes it.</returns>
+    private async Task<string?> WhyMediaAwayAsync(CancellationToken cancellationToken)
+    {
+        MediaRootState root = media.CheckRoot();
+        if (root == MediaRootState.Available)
+        {
+            return null;
+        }
+
+        IReadOnlyList<VideoFileState> files = await videos.ListFilesAsync(cancellationToken).ConfigureAwait(false);
+        if (!files.Any(f => !f.MediaMissing && !f.SyncBlocked))
+        {
+            return null;
+        }
+
+        return root == MediaRootState.Missing
+            ? "The videos folder isn't there, and the library has files in it: is its share mounted?"
+            : "The videos folder is empty, and the library has files in it: is its share mounted?";
+    }
+
+    /// <exception cref="IOException">The videos folder isn't there (<see cref="WhyMediaAwayAsync"/>): the run fails.</exception>
+    private async Task RequireMediaAsync(CancellationToken cancellationToken)
+    {
+        string? away = await WhyMediaAwayAsync(cancellationToken).ConfigureAwait(false);
+        if (away is not null)
+        {
+            throw new IOException(away);
+        }
+    }
+
+    /// <summary>
     /// Downloads a video of the library again (2.3.0), with the run's format: the new file replaces the one there once
     /// it's downloaded (an old one elsewhere deleted then); one that fails leaves it, noted, and the others go on.
     /// </summary>
@@ -76,10 +111,17 @@ public sealed partial class YouTubeRefreshService
             return null;
         }
 
-        // Its file placed at its channel's: one elsewhere before (imported from TubeArchivist, another channel's
-        // folder) is the old one.
+        if (refused is not null || stored.MediaMissing)
+        {
+            return refused;
+        }
+
+        // Its old file, when the new one went elsewhere (imported from TubeArchivist, another channel's folder). Where the
+        // new one went is what the library says now, never worked out here: YouTube's channel can differ from the
+        // library's, and the new file itself was deleted then (2.3.1).
         string old = stored.Video.MediaPath;
-        if (refused is null && !stored.MediaMissing && old != $"{stored.Video.ChannelId}/{videoId}.mkv")
+        StoredVideo? now = await videos.GetStoredAsync(videoId, ct).ConfigureAwait(false);
+        if (now is not null && now.Video.MediaPath != old)
         {
             try
             {
@@ -108,6 +150,9 @@ public sealed partial class YouTubeRefreshService
             return 0;
         }
 
+        // Before each one: a share gone in the middle of a purge would look like files gone already, and the rest of
+        // the videos would be deleted without them.
+        await RequireMediaAsync(ct).ConfigureAwait(false);
         Video video = stored.Video;
         bool deleted;
         try
