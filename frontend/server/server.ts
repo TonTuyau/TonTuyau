@@ -118,6 +118,23 @@ function endToEnd(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
   return kept
 }
 
+/**
+ * The browser's request headers for the backend, its body's framing said outright. Node adds none by itself to a GET,
+ * HEAD, DELETE or OPTIONS: their body's bytes would go up bare, and the backend read them as the next request on a
+ * connection every visitor shares (request smuggling). So a body that came chunked goes up chunked, and one with a
+ * length keeps it, whatever `Connection` names.
+ */
+function requestHeaders(incoming: IncomingHttpHeaders): OutgoingHttpHeaders {
+  const headers = endToEnd(incoming)
+  if (incoming['transfer-encoding'] !== undefined) {
+    delete headers['content-length']
+    headers['transfer-encoding'] = 'chunked'
+  } else if (incoming['content-length'] !== undefined) {
+    headers['content-length'] = incoming['content-length']
+  }
+  return headers
+}
+
 export function isProxied(pathname: string): boolean {
   return proxiedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
 }
@@ -143,7 +160,7 @@ export function createFrontServer(options: FrontServerOptions): http.Server {
   const previews: PreviewOptions | null = options.publicUrl ? { backend, publicUrl: options.publicUrl, log } : null
 
   function forward(req: IncomingMessage, res: ServerResponse): void {
-    const headers = endToEnd(req.headers)
+    const headers = requestHeaders(req.headers)
     const client = req.socket.remoteAddress ?? ''
     const forwardedFor = req.headers['x-forwarded-for']
     headers['x-forwarded-for'] = forwardedFor ? `${forwardedFor}, ${client}` : client
