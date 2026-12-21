@@ -41,6 +41,9 @@ public sealed class SyncStateSteps(ScenarioState state) : IAsyncDisposable
     [Given("a run crashed while holding the lock, and its lease runs for another {int} minutes")]
     public Task CrashedRunning(int minutes) => WriteLockAsync(DateTimeOffset.UtcNow.AddMinutes(minutes));
 
+    [Given("a run crashed while holding the lock, and its lease runs for another {int} seconds")]
+    public Task CrashedRunningSeconds(int seconds) => WriteLockAsync(DateTimeOffset.UtcNow.AddSeconds(seconds));
+
     [When("another run tries to take the lock")]
     public async Task AnotherSyncTries()
     {

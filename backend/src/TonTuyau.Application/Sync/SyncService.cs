@@ -133,13 +133,13 @@ public sealed partial class SyncService(
 
     /// <summary>
     /// True when an index users read was made from another definition than this TonTuyau's (the hash recorded in its
-    /// mapping, M2): it needs a rebuild. Also updates <see cref="IndexRebuildState"/> (unless a rebuild is running).
+    /// mapping, M2), or left in the middle of a rebuild (2.3.1): it needs a rebuild. Also updates <see cref="IndexRebuildState"/> (unless a rebuild is running).
     /// </summary>
     /// <exception cref="SearchStoreException">Elasticsearch can't be used, or the indices don't exist yet.</exception>
     public async Task<bool> IsRebuildPendingAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<IndexStatus> statuses = await indices.GetStatusAsync(cancellationToken).ConfigureAwait(false);
-        bool pending = statuses.Any(s => !s.DefinitionUpToDate);
+        bool pending = statuses.Any(s => s.NeedsRebuild);
         if (rebuildState.Status != IndexRebuildStatus.Running)
         {
             rebuildState.Status = pending ? IndexRebuildStatus.Pending : IndexRebuildStatus.UpToDate;
@@ -211,7 +211,8 @@ public sealed partial class SyncService(
                 if (!rebuild && await IsRebuildPendingAsync(linked.Token).ConfigureAwait(false))
                 {
                     rebuild = true;
-                    context.Note("Index rebuild first: the index definitions changed since the indices were made.");
+                    context.Note(
+                        "Index rebuild first: the index definitions changed, or the last rebuild was cut short.");
                     LogRebuildFirst(run.Id);
                 }
 
@@ -275,14 +276,29 @@ public sealed partial class SyncService(
         }
         catch (Exception ex) when (IsRunFailure(ex))
         {
+            rebuildState.Status = IndexRebuildStatus.Pending;
             if (rebuilding is not null)
             {
-                await indices.AbortRebuildAsync(rebuilding, CancellationToken.None).ConfigureAwait(false);
-                context.Note("Index rebuild aborted: users still see the previous generation.");
+                await AbortRebuildAsync(rebuilding, context).ConfigureAwait(false);
             }
 
-            rebuildState.Status = IndexRebuildStatus.Pending;
             throw;
+        }
+    }
+
+    /// <summary>Undoes a rebuild that failed, whose error is the run's: this one's own is logged only.</summary>
+    private async Task AbortRebuildAsync(IndexRebuild rebuilding, RunContext context)
+    {
+        try
+        {
+            await indices.AbortRebuildAsync(rebuilding, CancellationToken.None).ConfigureAwait(false);
+            context.Note("Index rebuild aborted: users still see the previous generation.");
+        }
+        catch (SearchStoreException ex)
+        {
+            // Elasticsearch down, most often why it failed: left in the middle, the next rebuild undoes it (2.3.1).
+            LogAbortFailed(ex);
+            context.Note("Index rebuild cut short: users still see the previous generation; the next one starts over.");
         }
     }
 
@@ -754,8 +770,11 @@ public sealed partial class SyncService(
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Run {RunId}: the index definitions changed, so it rebuilds the indices first.")]
+        Message = "Run {RunId}: the index definitions changed, or a rebuild was cut short: it rebuilds the indices first.")]
     private partial void LogRebuildFirst(string runId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The failed index rebuild couldn't be undone: the next one does.")]
+    private partial void LogAbortFailed(Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Line}")]
     private partial void LogProgress(string line);

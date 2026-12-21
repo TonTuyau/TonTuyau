@@ -85,6 +85,7 @@ internal sealed partial class IndexManager(
     {
         Dictionary<StoreIndex, string> oldIndices = [];
         Dictionary<StoreIndex, string> newIndices = [];
+        Dictionary<StoreIndex, string> leftovers = [];
         foreach (StoreIndex index in All)
         {
             string read = await AliasTargetAsync(names.ReadAlias(index), cancellationToken).ConfigureAwait(false)
@@ -93,17 +94,24 @@ internal sealed partial class IndexManager(
                 ?? read;
             if (write != read)
             {
-                throw new SearchStoreException(
-                    $"A rebuild is already in progress for {names.ReadAlias(index)} (writes go to {write}).");
+                leftovers[index] = write;
             }
 
-            string next = names.Generation(index, (names.VersionOf(index, read) ?? 0) + 1);
+            // Never the leftover's own name: were its process still alive (its lock lost), it could then switch users to
+            // this one half built, or delete it.
+            int last = Math.Max(names.VersionOf(index, read) ?? 0, names.VersionOf(index, write) ?? 0);
+            oldIndices[index] = read;
+            newIndices[index] = names.Generation(index, last + 1);
+        }
+
+        await UndoInterruptedAsync(oldIndices, leftovers, cancellationToken).ConfigureAwait(false);
+        foreach (StoreIndex index in All)
+        {
+            string next = newIndices[index];
             await DeleteLeftoverAsync(next, cancellationToken).ConfigureAwait(false);
             await client
                 .CreateIndexFromDefinitionAsync(next, IndexDefinitions.For(index).ToJsonString(), cancellationToken)
                 .ConfigureAwait(false);
-            oldIndices[index] = read;
-            newIndices[index] = next;
         }
 
         await MoveAliasAsync(names.WriteAlias, oldIndices, newIndices, cancellationToken).ConfigureAwait(false);
@@ -215,6 +223,50 @@ internal sealed partial class IndexManager(
     }
 
     /// <summary>
+    /// Undoes a rebuild cut short (2.3.1): the writes go back to the generations users read, the half-built ones are
+    /// deleted. What was written since the cut went to these only, so the ones users read are marked as made by an
+    /// older definition first: should this rebuild not end either, the next start, or import, still rebuilds.
+    /// </summary>
+    /// <param name="read">The generation users read, of every index.</param>
+    /// <param name="leftovers">The half-built generation of those left in the middle; often none.</param>
+    private async Task UndoInterruptedAsync(
+        Dictionary<StoreIndex, string> read,
+        Dictionary<StoreIndex, string> leftovers,
+        CancellationToken cancellationToken)
+    {
+        if (leftovers.Count == 0)
+        {
+            return;
+        }
+
+        LogInterrupted(string.Join(", ", leftovers.Values));
+        List<IndexUpdateAliasesAction> actions = [];
+        foreach ((StoreIndex index, string leftover) in leftovers)
+        {
+            PutMappingRequest outdated = new(read[index])
+            {
+                Meta = new Dictionary<string, object>
+                {
+                    ["tontuyau_index"] = IndexNames.Name(index),
+                    ["definition_hash"] = "rebuild-interrupted",
+                },
+            };
+            (await client.Indices
+                .PutMappingAsync(outdated, cancellationToken)
+                .ConfigureAwait(false))
+                .Ensure($"Mark {read[index]} as to rebuild");
+            actions.Add(Remove(leftover, names.WriteAlias(index)));
+            actions.Add(Add(read[index], names.WriteAlias(index)));
+        }
+
+        await UpdateAliasesAsync(actions, cancellationToken).ConfigureAwait(false);
+        foreach (string leftover in leftovers.Values)
+        {
+            await DeleteLeftoverAsync(leftover, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// A generation left behind by an abort whose delete failed: nothing points to it, so nothing depends on it.
     /// One that an alias still points to is never deleted.
     /// </summary>
@@ -265,6 +317,11 @@ internal sealed partial class IndexManager(
                 .Ensure($"Delete index {index}", 404);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "An index rebuild was cut short: its half-built indices ({Indices}) are deleted, and it starts over.")]
+    private partial void LogInterrupted(string indices);
 
     [LoggerMessage(
         Level = LogLevel.Error,
