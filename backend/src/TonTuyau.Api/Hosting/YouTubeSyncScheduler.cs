@@ -1,5 +1,5 @@
-using System.Data.Common;
 using TonTuyau.Application.Store;
+using TonTuyau.Application.Sync;
 using TonTuyau.Application.YouTube;
 
 namespace TonTuyau.Api.Hosting;
@@ -29,7 +29,13 @@ internal sealed partial class YouTubeSyncScheduler(
                         LogAsked(asked.Id);
                     }
                 }
-                catch (Exception ex) when (ex is DbException or SearchStoreException or InvalidOperationException)
+                catch (SyncRefusedException ex)
+                {
+                    // The videos folder isn't there (2.3.1), or the disk filled up meanwhile: asked for once it can run.
+                    LogRefused(ex.Message);
+                }
+                catch (Exception ex) when (ex is SearchStoreException or InvalidOperationException
+                    || DatabaseErrors.IsOne(ex))
                 {
                     // PostgreSQL can't be read right now: the next look tries again.
                     LogLookFailed(ex);
@@ -44,6 +50,9 @@ internal sealed partial class YouTubeSyncScheduler(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The YouTube sync is due: run {RunId} asked for.")]
     private partial void LogAsked(string runId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The YouTube sync is due, and waits: {Reason}")]
+    private partial void LogRefused(string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The YouTube sync's schedule can't be looked at right now.")]
     private partial void LogLookFailed(Exception error);

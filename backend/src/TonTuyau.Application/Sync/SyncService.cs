@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using Microsoft.Extensions.Logging;
 using TonTuyau.Application.Configuration;
 using TonTuyau.Application.Library;
@@ -542,9 +541,9 @@ public sealed partial class SyncService(
             or SearchStoreException
             or OperationCanceledException
             or IOException
-            or DbException
             or ValidationException
-        || ex.InnerException is DbException or OperationCanceledException;
+        || ex.InnerException is OperationCanceledException
+        || DatabaseErrors.IsOne(ex);
 
     // ---------------------------------------------------------------- art
 

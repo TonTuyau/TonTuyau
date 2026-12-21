@@ -41,7 +41,7 @@ internal sealed partial class ImportAtStartup(
         }
     }
 
-    /// <returns>False when it's to try again: the indices aren't there yet.</returns>
+    /// <returns>False when it's to try again: the indices, or the database, aren't there yet.</returns>
     private async Task<bool> TryImportAsync(CancellationToken stoppingToken)
     {
         try
@@ -56,11 +56,30 @@ internal sealed partial class ImportAtStartup(
         }
 
         LogStarting();
-        StartedRun started = await runner.StartImportAsync(SyncTrigger.Startup).ConfigureAwait(false);
-        SyncRun run = await started.Finished
-            .WaitAsync(stoppingToken)
-            .ConfigureAwait(false);
-        LogFinished(run.Id, run.Outcome);
+        StartedRun started;
+        try
+        {
+            started = await runner.StartImportAsync(SyncTrigger.Startup).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (DatabaseErrors.IsOne(ex))
+        {
+            LogRetry(ex.Message, RetryDelay.TotalSeconds);
+            return false;
+        }
+
+        try
+        {
+            SyncRun run = await started.Finished
+                .WaitAsync(stoppingToken)
+                .ConfigureAwait(false);
+            LogFinished(run.Id, run.Outcome);
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            // Its run says why, or is ended as interrupted; thrown on, it would stop the whole backend.
+            LogBroken(ex, started.Id);
+        }
+
         return true;
     }
 
@@ -81,4 +100,7 @@ internal sealed partial class ImportAtStartup(
         Level = LogLevel.Information,
         Message = "TubeArchivist import not started now ({Reason}); trying again in {Seconds} s.")]
     private partial void LogRetry(string reason, double seconds);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "TubeArchivist import {RunId} ended with an unexpected error.")]
+    private partial void LogBroken(Exception exception, string runId);
 }

@@ -24,6 +24,14 @@ public interface ISyncStateStore
 
     Task SaveRunAsync(SyncRun run, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Ends the runs recorded as going on that nobody runs any more (2.3.1): a run holds the lock while it goes on, so
+    /// with the lock free or its lease over, the backend crashed or lost its database before it recorded their end.
+    /// Failed, saying so: left <see cref="SyncOutcome.Running"/>, they'd keep the scheduled sync from ever starting.
+    /// </summary>
+    /// <returns>The runs ended; none while the lock is held.</returns>
+    Task<IReadOnlyList<SyncRun>> CloseInterruptedRunsAsync(CancellationToken cancellationToken);
+
     Task<SyncRun?> GetRunAsync(string id, CancellationToken cancellationToken);
 
     /// <returns>Most recent first.</returns>

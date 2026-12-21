@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Microsoft.Extensions.Logging;
 using TonTuyau.Application.Library;
 using TonTuyau.Application.RunLogs;
@@ -271,7 +270,8 @@ public sealed partial class SyncRunner(
                 }
             }
         }
-        catch (Exception ex) when (ex is DbException or SearchStoreException or InvalidOperationException)
+        catch (Exception ex) when (ex is SearchStoreException or InvalidOperationException
+            || DatabaseErrors.IsOne(ex))
         {
             // The database or the index can't be read right now: the next look tries again.
             LogDispatchFailed(ex);
@@ -385,6 +385,16 @@ public sealed partial class SyncRunner(
             if (_stopping || _current is not null)
             {
                 return null;
+            }
+        }
+
+        foreach (SyncRun interrupted in await state
+            .CloseInterruptedRunsAsync(CancellationToken.None)
+            .ConfigureAwait(false))
+        {
+            using (logger.BeginScope(new RunLogScope(interrupted.Id)))
+            {
+                LogInterrupted(interrupted.Id, interrupted.Mode);
             }
         }
 
@@ -631,6 +641,11 @@ public sealed partial class SyncRunner(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Run {RunId}: canceled by {By} while it waited in the queue.")]
     private partial void LogCanceledQueued(string runId, string by);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Run {RunId} ({Mode}) was recorded as going on, but nobody runs it any more: ended as failed.")]
+    private partial void LogInterrupted(string runId, SyncMode mode);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The run queue can't be looked at right now.")]
     private partial void LogDispatchFailed(Exception error);

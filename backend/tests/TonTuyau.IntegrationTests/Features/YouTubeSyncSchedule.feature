@@ -29,6 +29,15 @@ Feature: The incremental YouTube sync, every few minutes or hours
     Then the history has 2 runs of "youTubeSync" within 10 seconds
     And the latest run ends succeeded within 30 seconds
 
+  Scenario: A sync the backend crashed in the middle of doesn't stop the next ones (2.3.1)
+    Given the backend crashed in the middle of the youTubeSync run "run-20261019T200000Z-abcdef", started at "2026-10-19T20:00:00Z"
+    When the clock moves on 1 minutes
+    Then the run "run-20261019T200000Z-abcdef" becomes failed within 10 seconds
+    And the run "run-20261019T200000Z-abcdef" says it was interrupted
+    When the clock moves on 1 minutes
+    Then the history has 2 runs of "youTubeSync" within 10 seconds
+    And the latest run ends succeeded within 30 seconds
+
   Scenario: Every 15 minutes, for whoever wants it eager
     When I send the YouTube settings '{"comments": "off", "syncEveryMinutes": 15}' with my session
     Then the response status is 200

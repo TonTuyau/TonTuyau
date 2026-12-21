@@ -121,6 +121,53 @@ public sealed class SyncStateSteps(ScenarioState state) : IAsyncDisposable
         }
     }
 
+    /// <summary>What a backend killed in the middle of a run leaves: the run recorded as going on.</summary>
+    [Given("the backend crashed in the middle of the {word} run {string}, started at {string}")]
+    public Task Crashed(string mode, string id, string startedAt) =>
+        Store.SaveRunAsync(
+            new SyncRun
+            {
+                Id = id,
+                Mode = Enum.Parse<SyncMode>(mode, ignoreCase: true),
+                Trigger = SyncTrigger.Scheduler,
+                StartedAt = DateTimeOffset.Parse(startedAt, System.Globalization.CultureInfo.InvariantCulture),
+                Outcome = SyncOutcome.Running,
+            },
+            CancellationToken.None);
+
+    [When("the interrupted runs are closed")]
+    public Task CloseInterrupted() => Store.CloseInterruptedRunsAsync(CancellationToken.None);
+
+    [Then("the run {string} is {word}")]
+    public async Task RunIs(string id, string outcome)
+    {
+        SyncRun? run = await Store.GetRunAsync(id, CancellationToken.None);
+        Assert.NotNull(run);
+        Assert.Equal(Enum.Parse<SyncOutcome>(outcome, ignoreCase: true), run.Outcome);
+        Assert.Equal(run.Outcome == SyncOutcome.Running, run.FinishedAt is null);
+    }
+
+    [Then("the run {string} becomes {word} within {int} seconds")]
+    public async Task RunBecomes(string id, string outcome, int seconds)
+    {
+        SyncOutcome expected = Enum.Parse<SyncOutcome>(outcome, ignoreCase: true);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while ((await Store.GetRunAsync(id, CancellationToken.None))?.Outcome != expected
+            && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100);
+        }
+
+        await RunIs(id, outcome);
+    }
+
+    [Then("the run {string} says it was interrupted")]
+    public async Task RunSaysWhy(string id)
+    {
+        SyncRun? run = await Store.GetRunAsync(id, CancellationToken.None);
+        Assert.StartsWith("Interrupted:", run?.Error, StringComparison.Ordinal);
+    }
+
     [Then("the recent runs are {string}")]
     public async Task RecentRuns(string ids)
     {
