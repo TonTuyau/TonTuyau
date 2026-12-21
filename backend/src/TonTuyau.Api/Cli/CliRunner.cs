@@ -223,7 +223,7 @@ internal sealed class CliRunner(IServiceProvider services, TextWriter output, Ba
         if (run.IndexRebuild)
         {
             WriteLines("""
-                Index rebuild pending (the index definitions changed):
+                Index rebuild pending (the index definitions changed, or a rebuild was cut short):
                 this run rebuilt the indices first, then imported.
                 """);
         }
@@ -251,10 +251,10 @@ internal sealed class CliRunner(IServiceProvider services, TextWriter output, Ba
                 """
             : "Lock           : free");
         output.WriteLine($"Pending art    : {status.PendingArt}");
-        if (status.Indices.Any(i => !i.DefinitionUpToDate))
+        if (status.Indices.Any(i => i.NeedsRebuild))
         {
             WriteLines("""
-                Index rebuild  : pending (the index definitions changed)
+                Index rebuild  : pending (the index definitions changed, or a rebuild was cut short)
                                  automatic at startup, else at the next import,
                                  or now with `tontuyau index rebuild`
                 """);

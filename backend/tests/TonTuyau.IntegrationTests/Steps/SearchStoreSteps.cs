@@ -31,6 +31,7 @@ public sealed class SearchStoreSteps(ScenarioState state)
     private UpsertResult? _upsert;
     private int _deleted;
     private IndexRebuild? _rebuild;
+    private IndexRebuild? _cutShort;
 
     private IServiceProvider Services => state.Backend.Services;
 
@@ -121,17 +122,21 @@ public sealed class SearchStoreSteps(ScenarioState state)
     [When("a rebuild starts")]
     public async Task RebuildStarts() => _rebuild = await Indices.BeginRebuildAsync(CancellationToken.None);
 
+    /// <summary>The one before was cut short: neither completed nor aborted.</summary>
     [When("another rebuild starts")]
     public async Task AnotherRebuildStarts()
     {
-        try
-        {
-            await Indices.BeginRebuildAsync(CancellationToken.None);
-        }
-        catch (SearchStoreException ex)
-        {
-            state.Error = ex;
-        }
+        _cutShort = _rebuild;
+        await RebuildStarts();
+    }
+
+    [Then("the first rebuild can't complete nor abort any more")]
+    public async Task FirstRebuildIsOver()
+    {
+        await Assert.ThrowsAsync<SearchStoreException>(
+            () => Indices.CompleteRebuildAsync(_cutShort!, CancellationToken.None));
+        await Assert.ThrowsAsync<SearchStoreException>(
+            () => Indices.AbortRebuildAsync(_cutShort!, CancellationToken.None));
     }
 
     [When("the rebuild completes")]
@@ -147,13 +152,6 @@ public sealed class SearchStoreSteps(ScenarioState state)
         await Indices.AbortRebuildAsync(_rebuild!, CancellationToken.None);
         await Indices.RefreshAsync(CancellationToken.None);
     }
-
-    [Then("it is refused because a rebuild is already in progress")]
-    public void RebuildRefused() =>
-        Assert.Contains(
-            "already in progress",
-            Assert.IsType<SearchStoreException>(state.Error).Message,
-            StringComparison.Ordinal);
 
     /// <summary>What users browse: the index's read alias (PostgreSQL holds both, since 2.0).</summary>
     [Then("reads find {string} but not {string}")]

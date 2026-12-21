@@ -1,8 +1,8 @@
 @elasticsearch @sync
 Feature: Automatic index rebuild
-  After an upgrade whose index definitions changed (QA10 M5-10), the indices rebuild themselves: when the backend
-  starts (in the background, users keep the current indices meanwhile), or else at the next import, which rebuilds
-  them first. It's a run like the others (same lock, history, log), and since 2.0 it writes the library from
+  After an upgrade whose index definitions changed (QA10 M5-10), or a rebuild cut short (2.3.1), the indices rebuild
+  themselves: when the backend starts (in the background, users keep the current indices meanwhile), or else at the
+  next import, which rebuilds them first. It's a run like the others (same lock, history, log), and since 2.0 it writes the library from
   PostgreSQL: nothing is read from TubeArchivist, which may be down or gone.
 
   Background:
@@ -38,10 +38,30 @@ Feature: Automatic index rebuild
     And TubeArchivist downloads 2 new videos in "alpha"
     When I run "tontuyau import"
     Then the command exits with code 0
-    And the output mentions "Index rebuild pending (the index definitions changed):"
+    And the output mentions "Index rebuild pending (the index definitions changed, or a rebuild was cut short):"
     And the output mentions "this run rebuilt the indices first, then imported."
     And the output mentions "Index rebuild first"
     And reads and writes of "videos" both use generation 2
+    And TonTuyau has 14 videos
+
+  Scenario: The backend killed in the middle of a rebuild: the next start rebuilds once its lease is over (2.3.1)
+    Given a rebuild has started
+    And a run crashed while holding the lock, and its lease runs for another 12 seconds
+    When the backend restarts and is ready
+    Then an index rebuild started by the backend succeeds
+    And reads and writes of "videos" both use generation 3
+    And reads and writes of "channels" both use generation 3
+    And TonTuyau has 12 videos and 1 channel
+
+  Scenario: An import after a rebuild cut short rebuilds first, then imports (2.3.1)
+    When the backend restarts and is ready
+    Then no run starts by itself
+    Given a rebuild has started
+    And TubeArchivist downloads 2 new videos in "alpha"
+    When an import runs
+    Then the run succeeded
+    And the run rebuilt the indices first
+    And reads and writes of "videos" both use generation 3
     And TonTuyau has 14 videos
 
   Scenario: The status says a rebuild is pending

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TonTuyau.Api.Contracts;
 using TonTuyau.Api.Errors;
+using TonTuyau.Api.Hosting;
 using TonTuyau.Application.ChannelAdmin;
 using TonTuyau.Application.Library;
 using TonTuyau.Application.Paging;
@@ -111,6 +112,7 @@ public sealed class AdminChannelsController(ChannelAdminService channels) : Cont
     /// 404 when the channel is unknown.
     /// </summary>
     [HttpDelete("{id}/blocked-videos")]
+    [NoEmptyQuery("videos")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<HttpValidationProblemDetails>(StatusCodes.Status400BadRequest, Problems.ContentType)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, Problems.ContentType)]

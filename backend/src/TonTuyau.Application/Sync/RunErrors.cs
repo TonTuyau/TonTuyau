@@ -1,4 +1,4 @@
-using System.Data.Common;
+using TonTuyau.Application.Store;
 
 namespace TonTuyau.Application.Sync;
 
@@ -10,5 +10,5 @@ internal static class RunErrors
     /// saving the entity changes" says nothing of what PostgreSQL refused).
     /// </summary>
     public static string ReasonOf(Exception error) =>
-        error.InnerException is DbException inner ? inner.Message : error.Message;
+        (DatabaseErrors.Find(error) ?? error).Message;
 }

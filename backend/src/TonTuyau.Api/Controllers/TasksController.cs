@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TonTuyau.Api.Contracts;
 using TonTuyau.Api.Errors;
+using TonTuyau.Api.Hosting;
 using TonTuyau.Application.Paging;
 using TonTuyau.Application.Tasks;
 
@@ -36,6 +37,7 @@ public sealed class TasksController(TaskService tasks) : ControllerBase
     /// TonTuyau, their files with them; a full sync of one channel can take its download settings this once (2.3.0).
     /// </summary>
     [HttpPost("tasks/{task}/runs")]
+    [NoEmptyQuery("target", "videos", "filesOnly")]
     [ProducesResponseType<RunResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<HttpValidationProblemDetails>(StatusCodes.Status400BadRequest, Problems.ContentType)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, Problems.ContentType)]

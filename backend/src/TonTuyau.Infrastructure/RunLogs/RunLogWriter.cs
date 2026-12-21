@@ -1,10 +1,9 @@
-using System.Data.Common;
 using System.Threading.Channels;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TonTuyau.Application.RunLogs;
+using TonTuyau.Application.Store;
 
 namespace TonTuyau.Infrastructure.RunLogs;
 
@@ -81,7 +80,7 @@ internal sealed partial class RunLogWriter(IServiceScopeFactory scopes, IService
 
                 batch.Clear();
             }
-            catch (Exception ex) when (ex is DbException or DbUpdateException)
+            catch (Exception ex) when (DatabaseErrors.IsOne(ex))
             {
                 LogNotWritten(logger, batch.Count, ex.Message);
                 return false;

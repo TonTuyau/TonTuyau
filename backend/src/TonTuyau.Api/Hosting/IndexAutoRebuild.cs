@@ -4,10 +4,11 @@ using TonTuyau.Application.Sync;
 namespace TonTuyau.Api.Hosting;
 
 /// <summary>
-/// After an upgrade whose index definitions changed, rebuilds the indices once the backend has started (QA10 M5-10),
-/// in the background: the site keeps serving the current generation meanwhile, readiness stays up. It's a run like
-/// the others (same lock, history, log), and since 2.0 it reads only PostgreSQL: it starts with
-/// TubeArchivist down or gone. If it fails, the next import, or `tontuyau index rebuild`, rebuilds first until it
+/// After an upgrade whose index definitions changed, or a rebuild cut short (2.3.1: the backend was killed), rebuilds
+/// the indices once the backend has started (QA10 M5-10), in the background: the site keeps serving the current
+/// generation meanwhile, readiness stays up. It's a run like the others (same lock, history, log), and since 2.0 it
+/// reads only PostgreSQL: it starts with TubeArchivist down or gone. It waits while another run holds the lock, or a
+/// killed backend's lease lasts. If it fails, the next import, or `tontuyau index rebuild`, rebuilds first until it
 /// succeeds.
 /// </summary>
 internal sealed partial class IndexAutoRebuild(
@@ -15,42 +16,67 @@ internal sealed partial class IndexAutoRebuild(
     TimeProvider clock,
     ILogger<IndexAutoRebuild> logger) : BackgroundService
 {
-    /// <summary>How long to wait between checks while Elasticsearch or the indices aren't there yet.</summary>
+    /// <summary>How long to wait between checks while Elasticsearch, the indices or the lock aren't there yet.</summary>
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Never holds up startup: the checks below go to the network.
         await Task.Yield();
-        bool? pending = await CheckAsync(stoppingToken).ConfigureAwait(false);
-        if (pending != true)
-        {
-            return;
-        }
-
-        LogStarting();
         try
         {
-            SyncRun run = await sync.RebuildAsync(SyncTrigger.Startup, stoppingToken).ConfigureAwait(false);
-            if (run.Outcome == SyncOutcome.Succeeded)
+            bool waiting = false;
+            while (await CheckAsync(stoppingToken).ConfigureAwait(false) == true
+                && !await TryRebuildAsync(waiting, stoppingToken).ConfigureAwait(false))
             {
-                LogDone(run.Id);
+                waiting = true;
+                await Task.Delay(RetryDelay, clock, stoppingToken).ConfigureAwait(false);
             }
-            else
-            {
-                // No error: canceled, i.e. the backend stopped.
-                LogFailed(run.Id, run.Error ?? "canceled: the backend stopped");
-            }
-        }
-        catch (SyncBusyException ex)
-        {
-            // The run holding the lock checked the definitions when it started: it rebuilds instead, or the next does.
-            LogBusy(ex.Message);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Shutting down.
         }
+    }
+
+    /// <param name="waiting">It waits for the lock already: logged once.</param>
+    /// <returns>
+    /// False when it's to try again: another run holds the lock (and may rebuild the indices itself), or the database
+    /// can't be reached.
+    /// </returns>
+    private async Task<bool> TryRebuildAsync(bool waiting, CancellationToken stoppingToken)
+    {
+        if (!waiting)
+        {
+            LogStarting();
+        }
+
+        SyncRun run;
+        try
+        {
+            run = await sync.RebuildAsync(SyncTrigger.Startup, stoppingToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is SyncBusyException || DatabaseErrors.IsOne(ex))
+        {
+            if (!waiting)
+            {
+                LogBusy(ex.Message);
+            }
+
+            return false;
+        }
+
+        if (run.Outcome == SyncOutcome.Succeeded)
+        {
+            LogDone(run.Id);
+        }
+        else
+        {
+            // No error: canceled, i.e. the backend stopped.
+            LogFailed(run.Id, run.Error ?? "canceled: the backend stopped");
+        }
+
+        return true;
     }
 
     /// <returns>Whether a rebuild is pending; null when the backend stops before Elasticsearch could be asked.</returns>
@@ -82,8 +108,8 @@ internal sealed partial class IndexAutoRebuild(
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "The index definitions changed: rebuilding the indices now, in the background (users keep the "
-            + "current ones meanwhile).")]
+        Message = "The index definitions changed, or a rebuild was cut short: rebuilding the indices now, in the "
+            + "background (users keep the current ones meanwhile).")]
     private partial void LogStarting();
 
     [LoggerMessage(
@@ -97,7 +123,7 @@ internal sealed partial class IndexAutoRebuild(
             + "again.")]
     private partial void LogFailed(string runId, string reason);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Index rebuild not started now: {Reason}")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Index rebuild not started now, it waits: {Reason}")]
     private partial void LogBusy(string reason);
 
     [LoggerMessage(

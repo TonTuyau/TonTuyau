@@ -31,6 +31,13 @@ public sealed partial class YouTubeRefreshService
 
     private string? _libraryRun;
 
+    /// <summary>
+    /// The channel whose videos the sync is downloading, and when it was listed: marked synced once they all were
+    /// tried (2.3.1), not as soon as it's listed. A sync canceled, failed or cut off by a crash in the middle leaves it
+    /// as it was, and the next one lists down to where the last whole one stopped, instead of forgetting the rest.
+    /// </summary>
+    private (string ChannelId, DateTimeOffset At)? _listedChannel;
+
     /// <summary>One item of a sync's work: a channel to list (its videos then come after it), or a video to download.</summary>
     /// <param name="full">The full sync: every video of the tabs, and the files missing of those the library has.</param>
     /// <returns>What YouTube said when it refused; null otherwise.</returns>
@@ -44,6 +51,7 @@ public sealed partial class YouTubeRefreshService
         string id = work[index];
         if (LibraryIds.IsChannelId(id))
         {
+            await MarkListedChannelAsync(context.CancellationToken).ConfigureAwait(false);
             context.BeginPhase(SyncPhase.YouTubeChannel);
             (string? refused, IReadOnlyList<string> wanted) = await ListChannelAsync(id, full, context)
                 .ConfigureAwait(false);
@@ -155,7 +163,8 @@ public sealed partial class YouTubeRefreshService
 
     /// <summary>
     /// Lists a subscribed channel's ticked tabs: the videos the library doesn't have (the full sync: and those whose
-    /// file is missing), not those still to come or live now. Marks it synced once each tab was read.
+    /// file is missing), not those still to come or live now. Once each tab was read, it's to be marked synced when
+    /// those videos were tried (<see cref="_listedChannel"/>).
     /// </summary>
     /// <returns>What YouTube said when it refused (nothing to download then), and what to download.</returns>
     private async Task<(string? Refused, IReadOnlyList<string> Wanted)> ListChannelAsync(
@@ -183,6 +192,7 @@ public sealed partial class YouTubeRefreshService
             .ListAsync(channelId, ct)
             .ConfigureAwait(false);
         Dictionary<string, DownloadFailure> failed = failures.ToDictionary(f => f.VideoId, StringComparer.Ordinal);
+        DateTimeOffset listedAt = clock.GetUtcNow();
         List<string> wanted = [];
         HashSet<string> taken = new(StringComparer.Ordinal);
         bool everyTab = true;
@@ -221,10 +231,24 @@ public sealed partial class YouTubeRefreshService
             }
         }
 
+        // Those that failed before, until they're skipped (2.3.1): an incremental listing stops above the ones older
+        // than what was downloaded since, and never came back to them.
+        if (!full)
+        {
+            foreach (DownloadFailure failure in failures.Where(f => !f.Skipped && !library.ContainsKey(f.VideoId)))
+            {
+                if (taken.Add(failure.VideoId))
+                {
+                    wanted.Add(failure.VideoId);
+                    _listed[failure.VideoId] = (channelId, failure.Title);
+                }
+            }
+        }
+
         context.Count(c => c with { ChannelsRead = c.ChannelsRead + 1 });
         if (everyTab)
         {
-            await subscriptions.MarkSyncedAsync(channelId, clock.GetUtcNow(), ct).ConfigureAwait(false);
+            _listedChannel = (channelId, listedAt);
         }
 
         LogListed(channelId, wanted.Count, whole);
@@ -236,6 +260,19 @@ public sealed partial class YouTubeRefreshService
         }
 
         return (null, wanted);
+    }
+
+    /// <summary>Marks synced the channel listed last, its videos all tried; nothing when there's none.</summary>
+    private async Task MarkListedChannelAsync(CancellationToken cancellationToken)
+    {
+        if (_listedChannel is null)
+        {
+            return;
+        }
+
+        (string channelId, DateTimeOffset at) = _listedChannel.Value;
+        await subscriptions.MarkSyncedAsync(channelId, at, cancellationToken).ConfigureAwait(false);
+        _listedChannel = null;
     }
 
     private static string Tab(ChannelTab tab) => tab.ToString().ToLowerInvariant();

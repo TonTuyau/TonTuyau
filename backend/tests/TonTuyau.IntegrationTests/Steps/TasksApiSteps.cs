@@ -10,7 +10,7 @@ namespace TonTuyau.IntegrationTests.Steps;
 
 /// <summary>The Tasks page's API: requests about runs whose ids the scenario doesn't know in advance.</summary>
 [Binding]
-public sealed class TasksApiSteps(ScenarioState state, AuthSteps auth, ApiSteps api)
+public sealed class TasksApiSteps(ScenarioState state, AuthSteps auth, ApiSteps api, SyncSteps sync)
 {
     private IServiceProvider Services => state.Backend.Services;
 
@@ -38,10 +38,11 @@ public sealed class TasksApiSteps(ScenarioState state, AuthSteps auth, ApiSteps 
         await Store.SaveRunAsync(run, CancellationToken.None);
     }
 
-    /// <summary>A run that another process (the command line) is doing: its record says it's going on.</summary>
+    /// <summary>A run that another process (the command line) is doing: its record says it's going on, it has the lock.</summary>
     [Given("a run going on in another process, {string}")]
     public async Task RunElsewhere(string id)
     {
+        await sync.OtherProcessHoldsLock();
         await OldRun(id);
         SyncRun? run = await Store.GetRunAsync(id, CancellationToken.None);
         SyncRun going = run! with { FinishedAt = null, Outcome = SyncOutcome.Running };

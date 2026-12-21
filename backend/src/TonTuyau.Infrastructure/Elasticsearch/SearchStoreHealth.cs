@@ -85,7 +85,7 @@ internal sealed partial class IndexInitializer(
                 bool outdated = false;
                 foreach (IndexStatus status in await indices.GetStatusAsync(stoppingToken).ConfigureAwait(false))
                 {
-                    if (!status.DefinitionUpToDate)
+                    if (status.NeedsRebuild)
                     {
                         outdated = true;
                         LogOutdated(status.ReadIndex);
@@ -118,7 +118,8 @@ internal sealed partial class IndexInitializer(
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Index {Index} was created by an older index definition: it needs a rebuild (automatic at startup, "
+        Message = "Index {Index} was created by an older index definition, or its rebuild was cut short: it needs one "
+            + "(automatic at startup, "
             + "else at the next import, or now with `tontuyau index rebuild`).")]
     private partial void LogOutdated(string index);
 }

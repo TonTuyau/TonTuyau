@@ -3,7 +3,7 @@
 // requests (node:http, so paths like /../x reach the server as typed, which fetch() would normalise first).
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import http, { type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import net, { type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -414,6 +414,38 @@ describe('proxy to the backend', () => {
     expect(seen[0]?.headers['x-client-only']).toBeUndefined()
     expect(seen[0]?.headers['proxy-authorization']).toBeUndefined()
     expect(answer.headers['x-backend-only']).toBeUndefined()
+  })
+
+  // 2.3.1: Node frames no body by itself for these methods; its bytes were read as another visitor's request.
+  const HIDDEN = 'GET /api/hidden HTTP/1.1\r\nHost: tontuyau.lan\r\nX-Rest: '
+  it.each([
+    ['a GET with a chunked body', 'GET', 'Transfer-Encoding: chunked', true],
+    ['a DELETE with a chunked body', 'DELETE', 'Transfer-Encoding: chunked', true],
+    [
+      'a GET whose length is named by Connection',
+      'GET',
+      `Connection: content-length\r\nContent-Length: ${HIDDEN.length}`,
+      false,
+    ],
+  ])('never lets the body of %s pass for a request', async (_what, method, framing, chunked) => {
+    backendRoute = (req, res) => {
+      req.resume()
+      req.on('end', () => res.end('ok'))
+    }
+    const body = chunked ? `${HIDDEN.length.toString(16)}\r\n${HIDDEN}\r\n0\r\n\r\n` : HIDDEN
+    const socket = net.connect(frontPort, '127.0.0.1')
+    let answer = ''
+    socket.on('data', (chunk: Buffer) => (answer += chunk.toString()))
+    socket.write(`${method} /api/first HTTP/1.1\r\nHost: tontuyau.lan\r\n${framing}\r\n\r\n${body}`)
+    await waitFor(() => answer.includes(' 200 '), 'the first answer')
+
+    const next = await request('/api/second')
+    socket.destroy()
+
+    expect(next.status).toBe(200)
+    await waitFor(() => seen.length >= 2, 'the backend to read both')
+    expect(seen.map((one) => one.url)).toEqual(['/api/first', '/api/second'])
+    expect(seen[0]).toMatchObject({ method, body: HIDDEN })
   })
 
   it('answers a bare 502 (plain text, not ProblemDetails) when the backend is down', async () => {

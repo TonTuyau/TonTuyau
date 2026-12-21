@@ -88,6 +88,17 @@ describe('startPlayback (2.0, C3)', () => {
     })
   })
 
+  it('plays over plain http:// too, where browsers have no crypto.randomUUID (2.3.1)', async () => {
+    withMediaSource()
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+
+    startPlayback(media, mediaUrl, { loadHls })
+    await vi.waitFor(() => expect(FakeHls.instances).toHaveLength(1))
+
+    // The API takes 16 to 64 letters, digits, - or _.
+    expect(FakeHls.instances[0]?.source).toMatch(/^\/media\/vid00000001\/hls\/[0-9a-f]{32}\/index\.m3u8$/)
+  })
+
   it('falls back to the whole file when the parts fail, where it was', async () => {
     withMediaSource()
     const onwhole = vi.fn()

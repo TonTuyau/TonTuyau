@@ -38,12 +38,17 @@ export interface PlaybackOptions {
   session?: () => string
 }
 
+/** 128 random bits in hexadecimal. Not crypto.randomUUID: browsers have it over HTTPS only, not on http://<LAN address>. */
+function newSession(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 /**
  * Starts playing `mediaUrl` in `media`: in parts when the browser can, else the whole file. Synchronous when the
  * browser can't play parts at all (the whole file's address set at once); else hls.js is loaded first.
  */
 export function startPlayback(media: HTMLVideoElement, mediaUrl: string, options: PlaybackOptions = {}): Playback {
-  const session = (options.session ?? (() => crypto.randomUUID()))()
+  const session = (options.session ?? newSession)()
   const playlist = playlistUrl(mediaUrl, session)
   let hls: HlsType | undefined
   let stopped = false

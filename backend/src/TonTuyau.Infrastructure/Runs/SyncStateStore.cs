@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql;
+using TonTuyau.Application.Store;
 using TonTuyau.Application.Sync;
 using TonTuyau.Infrastructure.Accounts;
 
@@ -20,6 +20,10 @@ internal sealed partial class SyncStateStore(
     TimeProvider clock,
     ILogger<SyncStateStore> logger) : ISyncStateStore
 {
+    /// <summary>Why a run nobody runs any more ended, as its page says it.</summary>
+    private const string InterruptedRun =
+        "Interrupted: the backend stopped, or lost its database, before the run could record its end.";
+
     public async Task<ISyncLease?> TryAcquireLockAsync(
         SyncMode mode,
         SyncTrigger trigger,
@@ -103,6 +107,54 @@ internal sealed partial class SyncStateStore(
                 .SaveChangesAsync(cancellationToken)
                 .ConfigureAwait(false);
         });
+    }
+
+    public async Task<IReadOnlyList<SyncRun>> CloseInterruptedRunsAsync(CancellationToken cancellationToken)
+    {
+        // The runs first, the lock after: a run records its end before it lets go of the lock, so one still going on
+        // in what was read, the lock free since, is nobody's; or it ended in between, and isn't Running any more below.
+        List<string> going = await WithContextAsync(db => db.Runs
+            .Where(r => r.Outcome == SyncOutcome.Running)
+            .Select(r => r.Id)
+            .ToListAsync(cancellationToken))
+            .ConfigureAwait(false);
+        if (going.Count == 0)
+        {
+            return [];
+        }
+
+        SyncLockRow? holder = await FindLockAsync(cancellationToken).ConfigureAwait(false);
+        if (holder is not null && holder.LeaseUntil > clock.GetUtcNow())
+        {
+            return [];
+        }
+
+        async Task<IReadOnlyList<SyncRun>> CloseAsync(TonTuyauDbContext db)
+        {
+            List<RunRow> rows = await db.Runs
+                .Where(r => going.Contains(r.Id) && r.Outcome == SyncOutcome.Running)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            List<SyncRun> closed = [];
+            foreach (RunRow row in rows)
+            {
+                SyncRun run = RunJson.Read(row.Run) with
+                {
+                    Outcome = SyncOutcome.Failed,
+                    FinishedAt = clock.GetUtcNow(),
+                    Error = InterruptedRun,
+                };
+                db.Entry(row).CurrentValues.SetValues(RunJson.ToRow(run));
+                closed.Add(run);
+            }
+
+            await db
+                .SaveChangesAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return closed;
+        }
+
+        return await WithContextAsync(CloseAsync).ConfigureAwait(false);
     }
 
     public async Task<SyncRun?> GetRunAsync(string id, CancellationToken cancellationToken)
@@ -231,7 +283,7 @@ internal sealed partial class SyncStateStore(
                     .ExecuteDeleteAsync(CancellationToken.None))
                     .ConfigureAwait(false);
             }
-            catch (NpgsqlException ex)
+            catch (Exception ex) when (DatabaseErrors.IsOne(ex))
             {
                 // PostgreSQL unreachable: the lease simply expires.
                 _store.LogReleaseFailed(ex);
@@ -277,7 +329,7 @@ internal sealed partial class SyncStateStore(
                 {
                     return; // Disposed while renewing.
                 }
-                catch (NpgsqlException ex)
+                catch (Exception ex) when (DatabaseErrors.IsOne(ex))
                 {
                     _store.LogRenewFailed(ex.Message);
                     if (now >= Info.LeaseUntil)
